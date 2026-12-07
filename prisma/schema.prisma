@@ -1,0 +1,402 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  COORDINATOR
+  TECHNICIAN
+  TRAINEE
+  CLIENT
+}
+
+enum ServiceType {
+  HOUSEHOLD
+  MEAL_PREP
+  GARDENING
+  ELDER_CARE
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum PaymentMode {
+  PAY_BEFORE
+  PAY_AFTER
+}
+
+enum ServiceStatus {
+  UNASSIGNED
+  ASSIGNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum AssignmentRole {
+  PRIMARY
+  CO_TECH
+}
+
+enum ChecklistPhase {
+  PRE
+  POST
+}
+
+enum RequestType {
+  HOLD
+  CANCEL
+  CO_TECH
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum CancelReason {
+  CHANGE_OF_PLANS
+  NO_LONGER_NEEDED
+  BOOKED_BY_MISTAKE
+  SCHEDULE_CONFLICT
+  TECHNICIAN_UNAVAILABLE
+  HEALTH_OR_EMERGENCY
+  SAFETY_CONCERN
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentMethod {
+  RAZORPAY
+  CASH
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+enum TrainingStatus {
+  SCHEDULED
+  COMPLETED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String   @unique
+  passwordHash String
+  role         Role
+  regionId     String?
+  isActive     Boolean  @default(true)
+  promotedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  region Region? @relation(fields: [regionId], references: [id])
+
+  sessions              Session[]
+  clientServices        Service[]            @relation("ServiceClient")
+  createdServices       Service[]            @relation("ServiceCreatedBy")
+  extensionApprovals    Service[]            @relation("ServiceExtensionApprovedBy")
+  cancelledServices     Service[]            @relation("ServiceCancelledBy")
+  assignments           ServiceAssignment[]  @relation("AssignmentUser")
+  assignmentsMade       ServiceAssignment[]  @relation("AssignmentAssignedBy")
+  checklistsRecorded    ChecklistEntry[]
+  requestsMade          ServiceRequest[]     @relation("RequestRequestedBy")
+  requestsDecided       ServiceRequest[]     @relation("RequestDecidedBy")
+  reviews               Review[]
+  payouts               Payout[]
+  trainingAssignments   TrainingAssignment[] @relation("TrainingTrainee")
+  trainingAssigned      TrainingAssignment[] @relation("TrainingAssignedBy")
+  messages              Message[]
+  liveLocations         LiveLocation[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  processedActions      ProcessedAction[]
+
+  @@index([role, isActive])
+  @@index([regionId])
+}
+
+model Region {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  isActive Boolean @default(true)
+
+  users    User[]
+  services Service[]
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  userAgent        String?
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Service {
+  id                     String        @id @default(cuid())
+  number                 Int           @unique @default(autoincrement())
+  clientId               String
+  createdById            String
+  type                   ServiceType
+  regionId               String
+  address                String
+  lat                    Float
+  lng                    Float
+  priority               Priority
+  careNotes              String
+  paymentMode            PaymentMode
+  startAt                DateTime
+  endAt                  DateTime
+  overnight              Boolean       @default(false)
+  extensionApproved      Boolean       @default(false)
+  extensionApprovedById  String?
+  isSample               Boolean       @default(false)
+  status                 ServiceStatus @default(UNASSIGNED)
+  amountPaise            Int
+  reminderSentAt         DateTime?
+  startedAt              DateTime?
+  completedAt            DateTime?
+  cancelledAt            DateTime?
+  cancelReason           CancelReason?
+  cancelNote             String?
+  cancelledById          String?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  client              User   @relation("ServiceClient", fields: [clientId], references: [id])
+  createdBy           User   @relation("ServiceCreatedBy", fields: [createdById], references: [id])
+  extensionApprovedBy User?  @relation("ServiceExtensionApprovedBy", fields: [extensionApprovedById], references: [id])
+  cancelledBy         User?  @relation("ServiceCancelledBy", fields: [cancelledById], references: [id])
+  region              Region @relation(fields: [regionId], references: [id])
+
+  assignments ServiceAssignment[]
+  checklists  ChecklistEntry[]
+  requests    ServiceRequest[]
+  review      Review?
+  payment     Payment?
+  payouts     Payout[]
+  messages    Message[]
+  liveLocation LiveLocation?
+  notifications Notification[]
+
+  @@index([status, startAt])
+  @@index([clientId, startAt])
+}
+
+model ServiceAssignment {
+  id           String         @id @default(cuid())
+  serviceId    String
+  userId       String
+  role         AssignmentRole
+  assignedById String
+  assignedAt   DateTime       @default(now())
+
+  service    Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  user       User    @relation("AssignmentUser", fields: [userId], references: [id])
+  assignedBy User    @relation("AssignmentAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([serviceId, userId])
+  @@index([userId])
+}
+
+model ChecklistEntry {
+  id                String         @id @default(cuid())
+  serviceId         String
+  phase             ChecklistPhase
+  items             Json
+  homeConditionNote String?
+  recordedById      String
+  recordedAt        DateTime       @default(now())
+
+  service    Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  recordedBy User    @relation(fields: [recordedById], references: [id])
+
+  @@unique([serviceId, phase])
+}
+
+model ServiceRequest {
+  id            String        @id @default(cuid())
+  serviceId     String
+  type          RequestType
+  status        RequestStatus @default(PENDING)
+  requestedById String
+  reason        String?
+  cancelReason  CancelReason?
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime      @default(now())
+
+  service     Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  requestedBy User    @relation("RequestRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?   @relation("RequestDecidedBy", fields: [decidedById], references: [id])
+
+  @@index([status, type])
+  @@index([serviceId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  serviceId String   @unique
+  clientId  String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  client  User    @relation(fields: [clientId], references: [id])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  serviceId         String        @unique
+  amountPaise       Int
+  status            PaymentStatus @default(PENDING)
+  method            PaymentMethod?
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  updatedAt         DateTime      @updatedAt
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+}
+
+model Payout {
+  id           String       @id @default(cuid())
+  serviceId    String
+  technicianId String
+  amountPaise  Int
+  status       PayoutStatus @default(PENDING)
+  paidAt       DateTime?
+  createdAt    DateTime     @default(now())
+
+  service    Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  technician User    @relation(fields: [technicianId], references: [id])
+
+  @@unique([serviceId, technicianId])
+}
+
+model TrainingModule {
+  id              String  @id @default(cuid())
+  title           String
+  description     String
+  durationMinutes Int
+  isActive        Boolean @default(true)
+
+  assignments TrainingAssignment[]
+}
+
+model TrainingAssignment {
+  id           String         @id @default(cuid())
+  traineeId    String
+  moduleId     String
+  scheduledFor DateTime
+  status       TrainingStatus @default(SCHEDULED)
+  completedAt  DateTime?
+  assignedById String
+
+  trainee    User           @relation("TrainingTrainee", fields: [traineeId], references: [id])
+  module     TrainingModule @relation(fields: [moduleId], references: [id])
+  assignedBy User           @relation("TrainingAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([traineeId, moduleId])
+}
+
+model Message {
+  id              String   @id @default(cuid())
+  serviceId       String
+  senderId        String
+  body            String
+  clientMessageId String?
+  createdAt       DateTime @default(now())
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  sender  User    @relation(fields: [senderId], references: [id])
+
+  @@unique([senderId, clientMessageId])
+  @@index([serviceId, createdAt])
+}
+
+model LiveLocation {
+  serviceId    String   @id
+  technicianId String
+  lat          Float
+  lng          Float
+  accuracy     Float?
+  updatedAt    DateTime @updatedAt
+
+  service    Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  technician User    @relation(fields: [technicianId], references: [id])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  serviceId String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model ProcessedAction {
+  id             String   @id
+  userId         String
+  endpoint       String
+  responseStatus Int
+  responseBody   Json
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

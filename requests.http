@@ -1,0 +1,111 @@
+### S@H API – ready-to-send requests for the VS Code "REST Client" extension.
+### Click "Send Request" above any request. Start the API first: cd api && npm run dev
+### Variables set by one request (like @clientAccess) are available to the ones below it.
+
+@baseUrl = http://localhost:4000/api
+@password = Sah@12345
+
+### ─── Health and meta ────────────────────────────────────────────
+
+### Health check
+GET {{baseUrl}}/health
+
+### Meta: labels, cancel reasons, checklist, booking window, regions
+GET {{baseUrl}}/meta
+
+### ─── Sign in as each demo account ───────────────────────────────
+
+# @name loginClient
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "client@sah.test", "password": "{{password}}" }
+
+###
+@clientAccess = {{loginClient.response.body.accessToken}}
+@clientRefresh = {{loginClient.response.body.refreshToken}}
+
+# @name loginTech
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "tech@sah.test", "password": "{{password}}" }
+
+###
+@techAccess = {{loginTech.response.body.accessToken}}
+
+# @name loginTrainee
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "trainee@sah.test", "password": "{{password}}" }
+
+###
+@traineeAccess = {{loginTrainee.response.body.accessToken}}
+
+# @name loginCoordinator
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "coordinator@sah.test", "password": "{{password}}" }
+
+###
+@coordinatorAccess = {{loginCoordinator.response.body.accessToken}}
+
+# @name loginAdmin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@sah.test", "password": "{{password}}" }
+
+###
+@adminAccess = {{loginAdmin.response.body.accessToken}}
+
+### ─── Who am I? ──────────────────────────────────────────────────
+
+### Me, as the client (role CLIENT)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{clientAccess}}
+
+### Me, as the technician
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{techAccess}}
+
+### Me without a token (401 UNAUTHENTICATED)
+GET {{baseUrl}}/auth/me
+
+### ─── Sessions ───────────────────────────────────────────────────
+
+### Refresh: returns a NEW refresh token and the old one stops working.
+# @name refreshClient
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{clientRefresh}}" }
+
+### Logout (revokes the session for that refresh token)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{clientAccess}}
+Content-Type: application/json
+
+{ "refreshToken": "{{clientRefresh}}" }
+
+### ─── Things that should fail ────────────────────────────────────
+
+### Wrong password → 401 "Email or password is wrong."
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "client@sah.test", "password": "Wrong@12345" }
+
+### Register with bad details → 400 with a message per field
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{ "name": "A", "email": "not-an-email", "phone": "123", "password": "short" }
+
+### Register a new client (change the email and phone each time you re-run it)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{ "name": "Test Client", "email": "test.client@example.com", "phone": "9876543210", "password": "Passw0rd1" }
